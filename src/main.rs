@@ -61,7 +61,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }))
         .await?;
 
-    if let Some(content) = response["choices"][0]["message"]["content"].as_str() {
+    let message = &response["choices"][0]["message"];
+
+    if let Some(tool_calls) = message["tool_calls"].as_array() {
+        let tool_call = &tool_calls[0];
+        let args: Value =
+            serde_json::from_str(tool_call["function"]["arguments"].as_str().unwrap())?;
+
+        match tool_call["function"]["name"].as_str().unwrap() {
+            "Read" => {
+                let file_path = args["file_path"].as_str().unwrap();
+                let contents = std::fs::read_to_string(file_path)?;
+                print!("{}", contents);
+            }
+            _ => todo!(),
+        }
+    } else if let Some(content) = message["content"].as_str() {
         println!("{}", content);
     }
 
