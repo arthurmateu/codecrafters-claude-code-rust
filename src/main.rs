@@ -2,6 +2,7 @@ use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use serde_json::{Value, json};
 use std::{env, process};
+mod tools;
 
 #[derive(Parser)]
 #[command(author, version, about)]
@@ -28,56 +29,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let client = Client::with_config(config);
 
-    #[allow(unused_variables)]
-    let response: Value = client
-        .chat()
-        .create_byot(json!({
-            "model": "anthropic/claude-haiku-4.5",
-            "messages": [
-                {
-                    "role": "user",
-                    "content": args.prompt
+    let mut messages: Vec<Value> = vec![json!({
+        "role": "user",
+        "content": args.prompt
+    })];
+
+    loop {
+        #[allow(unused_variables)]
+        let response: Value = client
+            .chat()
+            .create_byot(json!({
+                "model": "anthropic/claude-haiku-4.5",
+                "messages": messages,
+                "tools": [*tools::READ],
+            }))
+            .await?;
+
+        let message = &response["choices"][0]["message"];
+
+        if let Some(tool_calls) = message["tool_calls"].as_array() {
+            let tool_call = &tool_calls[0];
+            let args: Value =
+                serde_json::from_str(tool_call["function"]["arguments"].as_str().unwrap())?;
+            let content: String;
+
+            match tool_call["function"]["name"].as_str().unwrap() {
+                "Read" => {
+                    let file_path = args["file_path"].as_str().unwrap();
+                    content = std::fs::read_to_string(file_path)?;
+                    print!("{}", content);
                 }
-            ],
-            "tools": [
-                {
-                    "type": "function",
-                    "function": {
-                        "name": "Read",
-                        "description": "Read and return the contents of a file",
-                        "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "file_path": {
-                            "type": "string",
-                            "description": "The path to the file to read"
-                            }
-                        },
-                        "required": ["file_path"]
-                        }
-                    }
-                }
-            ]
-        }))
-        .await?;
-
-    let message = &response["choices"][0]["message"];
-
-    if let Some(tool_calls) = message["tool_calls"].as_array() {
-        let tool_call = &tool_calls[0];
-        let args: Value =
-            serde_json::from_str(tool_call["function"]["arguments"].as_str().unwrap())?;
-
-        match tool_call["function"]["name"].as_str().unwrap() {
-            "Read" => {
-                let file_path = args["file_path"].as_str().unwrap();
-                let contents = std::fs::read_to_string(file_path)?;
-                print!("{}", contents);
+                _ => todo!(),
             }
-            _ => todo!(),
+            messages.push(json!({
+                "role": "assistant",
+                "content": message["content"],
+                "tool_calls": tool_calls,
+            }));
+            messages.push(json!({
+                "role": "tool",
+                "tool_call_id": tool_call["id"],
+                "content": content,
+            }));
+        } else if let Some(content) = message["content"].as_str() {
+            println!("{}", content);
+            break;
         }
-    } else if let Some(content) = message["content"].as_str() {
-        println!("{}", content);
     }
 
     Ok(())
