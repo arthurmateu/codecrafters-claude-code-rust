@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::{env, process};
 mod tools;
 
-#[derive(Parser)]
+#[derive(Parser, Debug)]
 #[command(author, version, about)]
 struct Args {
     #[arg(short = 'p', long)]
@@ -57,7 +57,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "Read" => {
                     let file_path = args["file_path"].as_str().unwrap();
                     content = std::fs::read_to_string(file_path)?;
-                    print!("{}", content);
                 }
                 _ => todo!(),
             }
@@ -73,6 +72,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }));
         } else if let Some(content) = message["content"].as_str() {
             println!("{}", content);
+            break;
+        } else {
             break;
         }
     }
