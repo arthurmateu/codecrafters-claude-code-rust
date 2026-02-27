@@ -1,7 +1,10 @@
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use serde_json::{Value, json};
-use std::{env, process};
+use std::{
+    env,
+    process::{self, Command},
+};
 mod tools;
 
 #[derive(Parser)]
@@ -41,7 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .create_byot(json!({
                 "model": "anthropic/claude-haiku-4.5",
                 "messages": messages,
-                "tools": [*tools::READ, *tools::WRITE],
+                "tools": [*tools::READ, *tools::WRITE, *tools::BASH],
             }))
             .await?;
 
@@ -51,18 +54,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let tool_call = &tool_calls[0];
             let args: Value =
                 serde_json::from_str(tool_call["function"]["arguments"].as_str().unwrap())?;
-            let content: String;
+            let result: String;
 
             match tool_call["function"]["name"].as_str().unwrap() {
                 "Read" => {
                     let file_path = args["file_path"].as_str().unwrap();
-                    content = std::fs::read_to_string(file_path)?;
+                    result = std::fs::read_to_string(file_path)?;
                 }
                 "Write" => {
                     let file_path = args["file_path"].as_str().unwrap();
                     let contents = args["content"].as_str().unwrap();
                     let _ = std::fs::write(file_path, contents);
-                    content = contents.to_string(); // could be improved
+                    result = contents.to_string();
+                }
+                "Bash" => {
+                    let command = args["command"].as_str().unwrap();
+                    let output = Command::new("sh").arg("-c").arg(command).output().unwrap();
+                    // let program = args["command"].as_str().unwrap();
+                    // let args: Vec<&str> = program.split_whitespace().skip(1).collect();
+                    // let output = Command::new(program)
+                    //     .args(args)
+                    //     .output()
+                    //     .expect("Failed to execute process");
+                    result = String::from_utf8_lossy(&output.stdout).to_string()
                 }
                 _ => todo!(),
             }
@@ -74,7 +88,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             messages.push(json!({
                 "role": "tool",
                 "tool_call_id": tool_call["id"],
-                "content": content,
+                "content": result,
             }));
         } else if let Some(content) = message["content"].as_str() {
             println!("{}", content);
