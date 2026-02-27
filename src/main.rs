@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::{env, process};
 mod tools;
 
-#[derive(Parser, Debug)]
+#[derive(Parser)]
 #[command(author, version, about)]
 struct Args {
     #[arg(short = 'p', long)]
@@ -41,7 +41,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .create_byot(json!({
                 "model": "anthropic/claude-haiku-4.5",
                 "messages": messages,
-                "tools": [*tools::READ],
+                "tools": [*tools::READ, *tools::WRITE],
             }))
             .await?;
 
@@ -58,6 +58,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let file_path = args["file_path"].as_str().unwrap();
                     content = std::fs::read_to_string(file_path)?;
                 }
+                "Write" => {
+                    let file_path = args["file_path"].as_str().unwrap();
+                    let contents = args["content"].as_str().unwrap();
+                    let _ = std::fs::write(file_path, contents);
+                    content = contents.to_string(); // could be improved
+                }
                 _ => todo!(),
             }
             messages.push(json!({
@@ -72,8 +78,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }));
         } else if let Some(content) = message["content"].as_str() {
             println!("{}", content);
-            break;
-        } else {
             break;
         }
     }
